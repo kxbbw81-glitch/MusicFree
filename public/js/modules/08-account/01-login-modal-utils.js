@@ -74,6 +74,7 @@ function onUserBtnClick(event) {
   if (topAccountPillClickSuppressed) {
     clearTimeout(topAccountPillClickTimer);
     topAccountPillPendingProvider = '';
+    topAccountPillPendingAt = 0;
     topAccountPillClickSuppressed = false;
     topAccountPillSelectedProvider = '';
     return;
@@ -85,8 +86,14 @@ function onUserBtnClick(event) {
   topAccountPillSelectedProvider = '';
   provider = provider || (hasAnyPlatformLogin() ? firstLoggedProvider() : loginProvider);
   clearTimeout(topAccountPillClickTimer);
-  if (event && event.detail >= 2 && topAccountPillPendingProvider === provider) {
+  var now = Date.now();
+  var isSecondTap = topAccountPillPendingProvider === provider && (
+    (event && event.detail >= 2) ||
+    (topAccountPillPendingAt > 0 && now - topAccountPillPendingAt <= 550)
+  );
+  if (isSecondTap) {
     topAccountPillPendingProvider = '';
+    topAccountPillPendingAt = 0;
     if (!hasPlatformLogin(provider)) {
       showLoginModal({ provider: provider, source: 'top-account' });
       return;
@@ -98,23 +105,68 @@ function onUserBtnClick(event) {
     return;
   }
   topAccountPillPendingProvider = provider;
+  topAccountPillPendingAt = (event && event.detail > 0) ? now : 0;
   function openSelectedAccount() {
     topAccountPillPendingProvider = '';
-    if (hasPlatformLogin(provider)) activeAccountProvider = provider;
+    topAccountPillPendingAt = 0;
+    if (hasPlatformLogin(provider)) {
+      activeAccountProvider = provider;
+      saveActiveAccountProvider(provider);
+    }
     showLoginModal({ provider: provider, source: 'top-account' });
   }
   // Do not cover the second click with a modal. Keyboard activation stays immediate.
-  if (event && event.detail > 0) topAccountPillClickTimer = setTimeout(openSelectedAccount, 550);
+  if (event && event.detail > 0) topAccountPillClickTimer = setTimeout(openSelectedAccount, 420);
   else openSelectedAccount();
 }
 var ACCOUNT_PROVIDER_KEYS = ['netease', 'qq', 'kugou', 'qishui'];
 var ACCOUNT_PROVIDER_ORDER_STORE_KEY = 'mineradio-account-provider-order-v1';
 var ACCOUNT_PROVIDER_VISIBLE_STORE_KEY = 'mineradio-account-provider-visible-v1';
+var ACCOUNT_PROVIDER_HIDDEN_STORE_KEY = 'mineradio-account-provider-hidden-v1';
+var ACCOUNT_ACTIVE_PROVIDER_STORE_KEY = 'mineradio-active-account-provider-v1';
 var topAccountPillDrag = null;
 var topAccountPillClickSuppressed = false;
 var topAccountPillSelectedProvider = '';
 var topAccountPillClickTimer = 0;
 var topAccountPillPendingProvider = '';
+var topAccountPillPendingAt = 0;
+
+function readSavedActiveAccountProvider() {
+  try {
+    var saved = localStorage.getItem(ACCOUNT_ACTIVE_PROVIDER_STORE_KEY);
+    if (saved && ACCOUNT_PROVIDER_KEYS.indexOf(saved) >= 0) return saved;
+  } catch (e) { }
+  return '';
+}
+(function () {
+  var saved = readSavedActiveAccountProvider();
+  if (saved && typeof activeAccountProvider !== 'undefined') activeAccountProvider = saved;
+})();
+function saveActiveAccountProvider(provider) {
+  if (!provider || ACCOUNT_PROVIDER_KEYS.indexOf(provider) < 0) return;
+  try { localStorage.setItem(ACCOUNT_ACTIVE_PROVIDER_STORE_KEY, provider); } catch (e) { }
+}
+function accountProviderHiddenList() {
+  try {
+    var parsed = JSON.parse(localStorage.getItem(ACCOUNT_PROVIDER_HIDDEN_STORE_KEY) || '[]');
+    var allowed = {};
+    ACCOUNT_PROVIDER_KEYS.forEach(function (key) { allowed[key] = true; });
+    return (Array.isArray(parsed) ? parsed : [])
+      .map(normalizeAccountProviderKey)
+      .filter(function (provider, index, arr) { return allowed[provider] && arr.indexOf(provider) === index; });
+  } catch (e) {
+    return [];
+  }
+}
+function saveAccountProviderHiddenList(list) {
+  var allowed = {};
+  ACCOUNT_PROVIDER_KEYS.forEach(function (key) { allowed[key] = true; });
+  var out = (Array.isArray(list) ? list : [])
+    .map(normalizeAccountProviderKey)
+    .filter(function (provider, index, arr) { return allowed[provider] && arr.indexOf(provider) === index; });
+  try { localStorage.setItem(ACCOUNT_PROVIDER_HIDDEN_STORE_KEY, JSON.stringify(out)); } catch (e) { }
+  return out;
+}
 
 function normalizeAccountProviderKey(provider) {
   return provider === 'qq' ? 'qq' : (provider === 'kugou' ? 'kugou' : (provider === 'qishui' ? 'qishui' : 'netease'));
@@ -223,14 +275,22 @@ function saveAccountProviderVisibleList(list) {
 }
 function isAccountProviderExternallyVisible(provider) {
   provider = normalizeAccountProviderKey(provider);
-  return accountProviderVisibleList().indexOf(provider) >= 0;
+  return accountProviderHiddenList().indexOf(provider) < 0;
 }
 function toggleAccountProviderExternal(provider) {
   provider = normalizeAccountProviderKey(provider);
+  var hidden = accountProviderHiddenList();
+  var hIdx = hidden.indexOf(provider);
+  if (hIdx >= 0) hidden.splice(hIdx, 1);
+  else hidden.push(provider);
+  saveAccountProviderHiddenList(hidden);
   var list = accountProviderVisibleList();
   var idx = list.indexOf(provider);
-  if (idx >= 0) list.splice(idx, 1);
-  else list.push(provider);
+  if (hIdx >= 0) {
+    if (idx < 0) list.push(provider);
+  } else if (idx >= 0) {
+    list.splice(idx, 1);
+  }
   return saveAccountProviderVisibleList(list);
 }
 function accountProviderExternalRenderList() {
@@ -316,7 +376,9 @@ function hasAnyPlatformLogin() {
   return hasPlatformLogin('netease') || hasPlatformLogin('qq') || hasPlatformLogin('kugou') || hasPlatformLogin('qishui');
 }
 function firstLoggedProvider() {
+  var saved = readSavedActiveAccountProvider();
   if (hasPlatformLogin(activeAccountProvider)) return activeAccountProvider;
+  if (saved && hasPlatformLogin(saved)) return saved;
   var ordered = accountProviderOrder();
   for (var i = 0; i < ordered.length; i += 1) {
     if (hasPlatformLogin(ordered[i])) return ordered[i];

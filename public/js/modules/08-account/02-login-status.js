@@ -525,10 +525,14 @@ function renderUserBtn() {
   var btn = document.getElementById('user-btn');
   if (!btn) return;
   var loggedIn = hasAnyPlatformLogin();
-  var externalProviders = accountProviderExternalRenderList().filter(function (provider) {
+  var loggedProviders = accountProviderOrder().filter(function (provider) {
     return hasPlatformLogin(provider);
   });
-  if (loggedIn && !externalProviders.length) externalProviders = [firstLoggedProvider()];
+  var hiddenProviders = typeof accountProviderHiddenList === 'function' ? accountProviderHiddenList() : [];
+  var externalProviders = loggedProviders.filter(function (provider) {
+    return hiddenProviders.indexOf(provider) < 0;
+  });
+  if (loggedIn && !externalProviders.length) externalProviders = loggedProviders.length ? loggedProviders : [firstLoggedProvider()];
   var topRight = document.getElementById('top-right');
   if (topRight) topRight.classList.toggle('account-pill-stack', externalProviders.length > 1);
   btn.classList.remove('multi-account', 'external-account-pills', 'login-eye-avatar', 'logged-in', 'logged-out');

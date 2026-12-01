@@ -84,9 +84,22 @@ function setActiveAccountProvider(provider) {
     return;
   }
   activeAccountProvider = provider;
+  if (typeof saveActiveAccountProvider === 'function') saveActiveAccountProvider(provider);
   dualAccountMode = false;
   renderUserBtn();
   updateUserModalUi();
+  if (typeof homePlatformRecommendationState !== 'undefined' && homePlatformRecommendationState) {
+    homePlatformRecommendationState.source = provider;
+    if (homePlatformRecommendationState.open && typeof loadHomePlatformRecommendations === 'function') {
+      loadHomePlatformRecommendations(provider, false);
+    }
+  }
+  if (typeof rebuildUserPlaylistsFromCatalog === 'function') {
+    rebuildUserPlaylistsFromCatalog({ preserveScroll: false, reason: 'account-provider-switch' });
+  }
+  if (typeof renderHomeDashboard === 'function') {
+    renderHomeDashboard();
+  }
 }
 function enableDualAccountView() {
   if (loggedProviderCount() < 2) {

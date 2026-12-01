@@ -527,7 +527,18 @@ function mergePlaylistCatalogRows(existing, incoming, provider) {
 }
 function rebuildUserPlaylistsFromCatalog(opts) {
   opts = opts || {};
-  userPlaylists = builtInPlaylists.concat(neteasePlaylists, qqPlaylists, kugouPlaylists, qishuiPlaylists, spotifyPlaylists);
+  var providerBuckets = {
+    netease: neteasePlaylists,
+    qq: qqPlaylists,
+    kugou: kugouPlaylists,
+    qishui: qishuiPlaylists,
+    spotify: spotifyPlaylists
+  };
+  var orderedKeys = ['netease', 'qq', 'kugou', 'qishui', 'spotify'];
+  if (typeof activeAccountProvider === 'string' && providerBuckets[activeAccountProvider]) {
+    orderedKeys = [activeAccountProvider].concat(orderedKeys.filter(function (k) { return k !== activeAccountProvider; }));
+  }
+  userPlaylists = builtInPlaylists.concat.apply(builtInPlaylists, orderedKeys.map(function (k) { return providerBuckets[k]; }));
   if (typeof applyUserPlaylistOrder === 'function') applyUserPlaylistOrder();
   playlistCatalogRevision += 1;
   renderUserPlaylistsList({ animate: !!opts.animate, reset: !!opts.reset, preserveScroll: opts.preserveScroll !== false });

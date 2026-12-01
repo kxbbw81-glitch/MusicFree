@@ -90,3 +90,15 @@ test('selecting a connected provider in the dialog survives later account render
   ctx.onUserBtnClick();
   assert.equal(ctx.opened[0], 'qishui');
 });
+test('slower second click within 550ms still switches platform even when detail resets to 1', () => {
+  const { ctx, handlers } = renderer();
+  for (let i = 0; i < 2; i += 1) {
+    handlers.pointerdown({ target: { closest: () => ({ getAttribute: () => 'qishui' }) }, clientX: 0, clientY: 0 });
+    handlers.pointerup({ type: 'pointerup' });
+    ctx.onUserBtnClick({ detail: 1, target: { closest: () => null } });
+  }
+  ctx.flushTimers();
+  assert.equal(ctx.activeAccountProvider, 'qishui');
+  assert.equal(ctx.searchMode, 'qishui');
+  assert.equal(ctx.opened.length, 0);
+});

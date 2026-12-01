@@ -852,7 +852,10 @@ function openHomeDashboardLibrary() {
 }
 
 function openHomeDashboardCharts() {
-  openHomePlatformRecommendations('netease');
+  var preferred = (typeof activeAccountProvider === 'string' && typeof hasPlatformLogin === 'function' && hasPlatformLogin(activeAccountProvider))
+    ? activeAccountProvider
+    : 'netease';
+  openHomePlatformRecommendations(preferred);
 }
 
 function homePlatformRecommendationSourceLabel(source) {
@@ -1232,11 +1235,13 @@ function openHomePlatformRecommendations(preferredSource) {
   homePlatformRecommendationState.open = true;
   mask.classList.add('show');
   mask.setAttribute('aria-hidden', 'false');
-  var defaultSource = loginStatus && loginStatus.loggedIn
-    ? 'netease'
-    : (qishuiLoginStatus && (qishuiLoginStatus.loggedIn || qishuiLoginStatus.configured)
-      ? 'qishui'
-      : (kugouLoginStatus && kugouLoginStatus.loggedIn ? 'kugou' : 'netease'));
+  var defaultSource = (typeof activeAccountProvider === 'string' && typeof hasPlatformLogin === 'function' && hasPlatformLogin(activeAccountProvider))
+    ? activeAccountProvider
+    : (loginStatus && loginStatus.loggedIn
+      ? 'netease'
+      : (qishuiLoginStatus && (qishuiLoginStatus.loggedIn || qishuiLoginStatus.configured)
+        ? 'qishui'
+        : (kugouLoginStatus && kugouLoginStatus.loggedIn ? 'kugou' : 'netease')));
   var source = /^(netease|qishui|qq|kugou)$/.test(String(preferredSource || '')) ? preferredSource : defaultSource;
   loadHomePlatformRecommendations(source, false);
   setTimeout(function () {
